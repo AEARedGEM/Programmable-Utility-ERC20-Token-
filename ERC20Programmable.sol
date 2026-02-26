@@ -3,7 +3,6 @@ pragma solidity ^0.8.20;
 
 import "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import "@openzeppelin/contracts/token/ERC20/extensions/ERC20Burnable.sol";
-import "@openzeppelin/contracts/token/ERC20/extensions/ERC20Capped.sol";
 import "@openzeppelin/contracts/access/Ownable.sol";
 import "@openzeppelin/contracts/security/ReentrancyGuard.sol";
 import "@openzeppelin/contracts/security/Pausable.sol";
@@ -12,11 +11,11 @@ import "@openzeppelin/contracts/proxy/utils/Initializable.sol";
 /**
  * @title LuxuryX ERC20 Programmable Token
  * @dev Hybrid production version combining best features
+ * Fixed: Removed ERC20Capped inheritance - max supply handled in mint() function
  */
 contract LuxuryXERC20Programmable is 
     ERC20, 
-    ERC20Burnable, 
-    ERC20Capped,
+    ERC20Burnable,
     Ownable, 
     ReentrancyGuard, 
     Pausable, 
@@ -44,7 +43,7 @@ contract LuxuryXERC20Programmable is
         string symbol;
         uint256 initialSupply;
         uint8 decimals;
-        uint256 maxSupply;
+        uint256 maxSupply;      // Used for minting limit
         TaxConfig tax;
         LimitsConfig limits;
     }
@@ -53,6 +52,7 @@ contract LuxuryXERC20Programmable is
     
     uint8 private _customDecimals;
     bool public mintingFinished;
+    uint256 public maxSupply;    // Track max supply separately
     
     // Security Features
     mapping(address => bool) private _blacklisted;
@@ -97,11 +97,11 @@ contract LuxuryXERC20Programmable is
     
     /**
      * @dev Constructor - required to pass arguments to base contracts
+     * Fixed: Removed ERC20Capped from inheritance
      */
     constructor() 
         ERC20("", "") 
-        ERC20Capped(0)
-        Ownable(msg.sender)  // Pass initial owner to Ownable constructor
+        Ownable(msg.sender)
     {
         _disableInitializers();
     }
@@ -130,6 +130,9 @@ contract LuxuryXERC20Programmable is
         
         // Set decimals
         _customDecimals = params.decimals;
+        
+        // Set max supply
+        maxSupply = params.maxSupply;
         
         // Set tax config
         taxConfig = params.tax;
@@ -179,11 +182,11 @@ contract LuxuryXERC20Programmable is
     }
     
     /**
-     * @dev Override _update to resolve inheritance conflict between ERC20 and ERC20Capped
+     * @dev Override _update - removed ERC20Capped from override list
      */
     function _update(address from, address to, uint256 value) 
         internal 
-        override(ERC20, ERC20Capped) 
+        override(ERC20) 
         whenNotPaused
     {
         super._update(from, to, value);
@@ -318,6 +321,7 @@ contract LuxuryXERC20Programmable is
     
     /**
      * @dev Mint new tokens (only owner)
+     * Fixed: Now uses maxSupply state variable instead of cap()
      */
     function mint(address to, uint256 amount) 
         public 
@@ -327,7 +331,7 @@ contract LuxuryXERC20Programmable is
     {
         require(to != address(0), "Invalid recipient");
         require(amount > 0, "Amount > 0");
-        require(totalSupply() + amount <= cap(), "Exceeds max supply");
+        require(totalSupply() + amount <= maxSupply, "Exceeds max supply");
         
         _mint(to, amount);
         emit Mint(to, amount);
@@ -497,10 +501,6 @@ contract LuxuryXERC20Programmable is
     }
     
     // ============ View Functions ============
-    
-    function cap() public view override returns (uint256) {
-        return super.cap();
-    }
     
     function getLastTransferTime(address account) external view returns (uint256) {
         return _lastTransferTime[account];
